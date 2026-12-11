@@ -65,9 +65,6 @@ packages:
     roadmap: No published support policy.
 
   # ---- HTML / markdown parsing ----
-  cheerio:
-    role: HTML → text for citations (being replaced by htmlparser2 + domutils)
-    roadmap: "Pulls vulnerable css-what via cheerio-select; removed in PR #188."
   htmlparser2:
     role: HTML parsing for citation text extraction
     roadmap: No published support policy.
@@ -110,3 +107,21 @@ packages:
   "@types/unist":
     role: Type definitions
     roadmap: Follows unified.
+
+  # ---- supply-chain tooling (SBOM / CBOM generation, dev only) ----
+  "@cyclonedx/cyclonedx-npm":
+    role: SBOM generator (npm run sbom)
+    roadmap: CycloneDX project tool; spec versions supported per release — keep current to emit the spec version we target.
+    roadmap_url: https://github.com/CycloneDX/cyclonedx-node-npm
+  "@cyclonedx/cyclonedx-library":
+    role: CycloneDX schema validation for SBOM/CBOM output
+    roadmap: Keep major aligned with the version @cyclonedx/cyclonedx-npm depends on.
+  ajv:
+    role: JSON-schema validator backing CycloneDX validation
+    roadmap: Optional peer of @cyclonedx/cyclonedx-library; follow its supported range.
+  ajv-formats:
+    role: Format support for ajv (CycloneDX validation)
+    roadmap: Follows ajv.
+  ajv-formats-draft2019:
+    role: Draft-2019 format support for ajv (CycloneDX validation)
+    roadmap: Follows ajv.
