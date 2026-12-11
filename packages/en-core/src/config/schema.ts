@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Nullproof Studio. MIT License — see LICENSE
 import { z } from 'zod';
+import { DEFAULT_JWS_ALGORITHM } from '../rbac/oauth-external.js';
 
 // `admin` and `exec` were reserved in earlier drafts. `admin` never gated any
 // tool handler; `exec` gated the `doc_exec` command escape hatch, which was
@@ -57,7 +58,7 @@ const OAuthProviderSchema = z.object({
   issuer: z.string(),
   jwks_uri: z.string().optional(), // derived from issuer's discovery doc when omitted
   audience: z.string(),
-  algorithms: z.array(z.string()).default(['RS256']),
+  algorithms: z.array(z.string()).default([DEFAULT_JWS_ALGORITHM]),
   subject_claim: z.string().default('sub'),
   groups_claim: z.string().optional(),
   roles_claim: z.string().optional(),

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadConfig } from '@nullproof-studio/en-core';
+import { loadConfig, DEFAULT_JWS_ALGORITHM } from '@nullproof-studio/en-core';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'auth-cfg-')); });
@@ -46,6 +46,12 @@ auth:
     expect(config.auth!.providers).toHaveLength(1);
     expect(config.auth!.providers[0].subject_claim).toBe('email');
     expect(config.auth!.providers[0].algorithms).toEqual(['RS256']); // defaulted
+  });
+
+  it('takes the default JWS algorithm from the constant next to the verifier', () => {
+    // Declared as a literal beside jwtVerify so CBOM tooling (cdxgen) can see
+    // which signature algorithm en-quire accepts by default.
+    expect(DEFAULT_JWS_ALGORITHM).toBe('RS256');
   });
 
   it('rejects oauth-external without a resource', () => {
