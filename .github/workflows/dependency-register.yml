@@ -1,0 +1,62 @@
+name: Dependency register
+
+# Monthly check of docs/dependency-policy.yaml against the npm registry and
+# endoflife.date. Opens (or updates) a single tracking issue when anything is
+# flagged, and closes it once everything is back within policy.
+
+on:
+  schedule:
+    - cron: '0 7 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  register:
+    name: Check dependency register
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # Only `yaml` is needed; skip native builds (better-sqlite3).
+      - run: npm ci --ignore-scripts
+      - name: Evaluate and sync tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGISTER_SUMMARY: ${{ runner.temp }}/register-summary.md
+        run: |
+          set +e
+          npm run deps:register -- --check
+          status=$?
+          set -e
+
+          title="Dependency register: items need attention"
+          issue=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+
+          if [ -s "$REGISTER_SUMMARY" ]; then
+            {
+              cat "$REGISTER_SUMMARY"
+              echo
+              echo "<details><summary>Full register</summary>"
+              echo
+              sed -n '/<!-- register:start -->/,/<!-- register:end -->/p' docs/dependencies.md
+              echo
+              echo "</details>"
+              echo
+              echo "Refresh the committed register with \`npm run deps:register\`; adjust policy in \`docs/dependency-policy.yaml\`."
+            } > "$RUNNER_TEMP/issue-body.md"
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --body-file "$RUNNER_TEMP/issue-body.md"
+            else
+              gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue-body.md"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "All dependencies are back within policy as of $(date -u +%F)."
+          fi
+
+          exit $status
