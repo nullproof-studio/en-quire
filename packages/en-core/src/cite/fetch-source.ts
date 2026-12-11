@@ -2,7 +2,8 @@
 import { readFile } from 'node:fs/promises';
 import { isIPv6 } from 'node:net';
 import { resolve, isAbsolute, relative, sep } from 'node:path';
-import * as cheerio from 'cheerio';
+import { parseDocument } from 'htmlparser2';
+import { findOne, getElementsByTagName, removeElement, textContent } from 'domutils';
 import type { Dispatcher } from 'undici';
 import { Agent, request } from 'undici';
 import type { CiteRateLimiter } from './rate-limit.js';
@@ -358,19 +359,20 @@ function pickContentType(ct: string): FetchedSource['contentType'] {
   return 'plain';
 }
 
+const STRIPPED_HTML_TAGS = [
+  'head', 'title', 'script', 'style', 'noscript', 'iframe', 'object', 'embed', 'svg',
+];
+
 function extractText(raw: string, ct: string): string {
   if (ct === 'text/html' || ct === 'application/xhtml+xml') {
-    const $ = cheerio.load(raw);
-    // Strip injection-prone elements before pulling text.
-    $('script, style, noscript, iframe, object, embed, svg').remove();
-    $('*').each((_, el) => {
-      const node = el as { attribs?: Record<string, string> };
-      if (!node.attribs) return;
-      for (const attr of Object.keys(node.attribs)) {
-        if (attr.startsWith('on')) delete node.attribs[attr];
-      }
-    });
-    return $('body').text() || $.root().text();
+    const doc = parseDocument(raw);
+    // Strip injection-prone elements (and <head>, which holds <title>) before
+    // pulling text. Attributes such as on* handlers never reach textContent.
+    for (const tag of STRIPPED_HTML_TAGS) {
+      for (const el of getElementsByTagName(tag, doc, true)) removeElement(el);
+    }
+    const body = findOne((el) => el.name === 'body', doc.children, true);
+    return textContent(body ?? doc);
   }
   return raw;
 }
