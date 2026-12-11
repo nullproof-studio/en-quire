@@ -54,3 +54,6 @@ en-quire-spec.md
 spec-local/
 # Generated SBOMs (npm run sbom)
 /sbom/
+# Generated CBOM (npm run cbom) and cdxgen analysis cache
+/cbom/
+/.chen/
