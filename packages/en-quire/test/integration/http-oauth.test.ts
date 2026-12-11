@@ -36,6 +36,7 @@ const RESOURCE = 'https://docs.example.com/mcp';
 let jwksServer: Server;
 let jwksUri: string;
 let privateKey: CryptoKey;
+let pqPrivateKey: CryptoKey;
 let issuer: string;
 
 let rootDir: string;
@@ -77,7 +78,7 @@ function makeConfig(rootDir: string): ResolvedConfig {
         issuer,
         jwks_uri: jwksUri,
         audience: RESOURCE,
-        algorithms: ['RS256'],
+        algorithms: ['RS256', 'ML-DSA-87'],
         subject_claim: 'email',
         groups_claim: 'groups',
         scopes: ['docs:read', 'docs:write'],
@@ -86,14 +87,17 @@ function makeConfig(rootDir: string): ResolvedConfig {
   };
 }
 
-async function signToken(claims: Record<string, unknown>): Promise<string> {
+async function signToken(
+  claims: Record<string, unknown>,
+  opts: { alg: string; kid: string; key: CryptoKey } = { alg: 'RS256', kid: 'k1', key: privateKey },
+): Promise<string> {
   return new SignJWT(claims)
-    .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+    .setProtectedHeader({ alg: opts.alg, kid: opts.kid })
     .setIssuedAt()
     .setIssuer(issuer)
     .setAudience(RESOURCE)
     .setExpirationTime('2h')
-    .sign(privateKey);
+    .sign(opts.key);
 }
 
 beforeEach(async () => {
@@ -103,10 +107,14 @@ beforeEach(async () => {
   const kp = await generateKeyPair('RS256');
   privateKey = kp.privateKey as CryptoKey;
   const publicJwk: JWK = { ...(await exportJWK(kp.publicKey)), alg: 'RS256', use: 'sig', kid: 'k1' };
+  // Post-quantum key alongside it: ML-DSA-87 gives the largest tokens (~6 KB).
+  const pq = await generateKeyPair('ML-DSA-87');
+  pqPrivateKey = pq.privateKey as CryptoKey;
+  const pqJwk: JWK = { ...(await exportJWK(pq.publicKey)), alg: 'ML-DSA-87', use: 'sig', kid: 'pq1' };
   jwksServer = createServer((req, res) => {
     if (req.url === '/jwks') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ keys: [publicJwk] }));
+      res.end(JSON.stringify({ keys: [publicJwk, pqJwk] }));
     } else {
       res.writeHead(404);
       res.end();
@@ -184,6 +192,26 @@ describe('HTTP transport — oauth-external (integration)', () => {
     const sessionId = res.headers.get('mcp-session-id');
     expect(sessionId).toBeTruthy();
     expect(sessions.get(sessionId!)?.callerId).toBe('alice@example.com');
+  });
+
+  it('accepts a post-quantum ML-DSA-87 JWT (~6 KB Authorization header) over HTTP', async () => {
+    const token = await signToken(
+      { email: 'pq@example.com', groups: ['docs-editors'] },
+      { alg: 'ML-DSA-87', kid: 'pq1', key: pqPrivateKey },
+    );
+    expect(token.length).toBeGreaterThan(6000);
+    const res = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json, text/event-stream',
+      },
+      body: initBody(),
+    });
+    expect(res.status).toBe(200);
+    const sessionId = res.headers.get('mcp-session-id');
+    expect(sessions.get(sessionId!)?.callerId).toBe('pq@example.com');
   });
 
   it('returns 403 for a valid token that the policy grants nothing', async () => {

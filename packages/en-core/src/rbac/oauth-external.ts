@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Nullproof Studio. MIT License — see LICENSE
-import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
+import { createLocalJWKSet, createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { ResolvedAuthConfig, ResolvedOAuthProvider, ResolvedRbacConfig } from '../shared/types.js';
 import { parseBearerToken } from './http-auth.js';
 import { resolveScopes, type IdentityFacts } from './roles.js';
 import type { AuthBackend, AuthOutcome, DiscoveryDocument } from './auth-backend.js';
+import { assessJwsAlgorithm, RECOMMENDED_JWS_ALGORITHMS } from './jws-algorithms.js';
+import { getLogger } from '../shared/logger.js';
 
 /**
  * JWS algorithm accepted when a provider sets no `algorithms`. Kept as a
@@ -14,6 +16,9 @@ export const DEFAULT_JWS_ALGORITHM = 'RS256';
 
 /** Resolver from `jose` (or a test stub) that supplies the verification key. */
 export type JwksResolver = JWTVerifyGetKey;
+
+/** Sink for operator-facing warnings (defaults to the structured logger). */
+export type AuthWarn = (message: string, meta: Record<string, unknown>) => void;
 
 /** Coerce an OIDC claim into a string array (array, space-delimited, or scalar). */
 function toStringArray(value: unknown): string[] {
@@ -62,6 +67,9 @@ export function protectedResourceMetadataPath(resource: string): string {
  */
 export class OAuthExternalBackend implements AuthBackend {
   private readonly resolvers: Array<JwksResolver | undefined>;
+  private readonly warn: AuthWarn;
+  /** provider index + alg already warned about, so a weak algorithm is reported once, not per request. */
+  private readonly warnedWeak = new Set<string>();
 
   constructor(
     private readonly auth: ResolvedAuthConfig,
@@ -70,8 +78,11 @@ export class OAuthExternalBackend implements AuthBackend {
     opts?: {
       /** Test/override hook: supply the JWKS resolver per provider index. */
       jwksFor?: (provider: ResolvedOAuthProvider, index: number) => JwksResolver;
+      /** Override the warning sink (tests). */
+      warn?: AuthWarn;
     },
   ) {
+    this.warn = opts?.warn ?? ((message, meta) => getLogger().warn(message, meta));
     this.resolvers = auth.providers.map((p, i) =>
       opts?.jwksFor ? opts.jwksFor(p, i) : undefined,
     );
@@ -119,6 +130,12 @@ export class OAuthExternalBackend implements AuthBackend {
   private resolverFor(provider: ResolvedOAuthProvider, index: number): JwksResolver {
     const existing = this.resolvers[index];
     if (existing) return existing;
+    if (provider.jwks) {
+      // Pinned keys: trust does not depend on the JWKS endpoint's TLS certificate.
+      const pinned = createLocalJWKSet(provider.jwks);
+      this.resolvers[index] = pinned;
+      return pinned;
+    }
     const jwksUri = provider.jwks_uri
       ?? `${provider.issuer.replace(/\/$/, '')}/.well-known/jwks.json`;
     const resolver = createRemoteJWKSet(new URL(jwksUri));
@@ -142,6 +159,7 @@ export class OAuthExternalBackend implements AuthBackend {
           algorithms: provider.algorithms,
         });
         payload = result.payload;
+        this.noteAlgorithm(provider, i, result.protectedHeader.alg);
       } catch {
         // Wrong issuer / bad signature / expired for this provider — the token
         // may belong to another configured provider, so try the next.
@@ -163,6 +181,24 @@ export class OAuthExternalBackend implements AuthBackend {
     }
 
     return { ok: false, status: 401, reason: 'invalid_token' };
+  }
+
+  /**
+   * Warn (once per provider and algorithm) when a token verified with an
+   * algorithm now treated as weak. The token is still accepted: blocking would
+   * lock out providers that cannot migrate yet.
+   */
+  private noteAlgorithm(provider: ResolvedOAuthProvider, index: number, alg: string): void {
+    const assessment = assessJwsAlgorithm(alg);
+    if (assessment.strength !== 'weak') return;
+    const key = `${index}\u0000${alg}`;
+    if (this.warnedWeak.has(key)) return;
+    this.warnedWeak.add(key);
+    this.warn(
+      `Accepted a token signed with weak JWS algorithm ${alg} from "${provider.issuer}". `
+        + `Forged tokens may be possible; move this provider to ${RECOMMENDED_JWS_ALGORITHMS}.`,
+      { issuer: provider.issuer, alg, reason: assessment.reason },
+    );
   }
 }
 

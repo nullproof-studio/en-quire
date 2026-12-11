@@ -4,7 +4,8 @@ import { resolve, dirname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { ConfigSchema } from './schema.js';
 import { ValidationError } from '../shared/errors.js';
-import type { ResolvedConfig, ResolvedRoot } from '../shared/types.js';
+import type { ResolvedConfig, ResolvedRoot, ResolvedOAuthProvider } from '../shared/types.js';
+import { jwsAlgorithmWarnings, mlDsaRuntimeWarnings } from '../rbac/jws-algorithms.js';
 
 /**
  * Warn on known stale / deprecated config keys before zod strips them.
@@ -25,6 +26,28 @@ function warnLegacyConfigKeys(parsed: unknown): void {
         + 'to silence this warning.',
     );
   }
+}
+
+/**
+ * Read a pinned JWKS (`jwks_file`) for an auth provider. Fails startup on an
+ * unreadable or empty key set: a pinned provider with no usable keys could
+ * never authenticate anyone, which is a misconfiguration worth failing on.
+ */
+function loadPinnedJwks(file: string, configDir: string, issuer: string): ResolvedOAuthProvider['jwks'] {
+  const path = resolve(configDir, file);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf-8'));
+  } catch (err) {
+    throw new ValidationError(`auth provider "${issuer}": cannot read jwks_file ${path} as JSON`, err);
+  }
+  const keys = (parsed as { keys?: unknown } | null)?.keys;
+  if (!Array.isArray(keys) || keys.length === 0) {
+    throw new ValidationError(
+      `auth provider "${issuer}": jwks_file ${path} must be a JWKS with a non-empty "keys" array`,
+    );
+  }
+  return { keys };
 }
 
 /**
@@ -174,6 +197,21 @@ export function loadConfig(configPath: string): ResolvedConfig {
         `auth.mode "oauth-external" requires at least one entry in "auth.providers".`,
       );
     }
+    for (const p of validated.auth.providers) {
+      if (p.jwks_file && p.jwks_uri) {
+        throw new ValidationError(
+          `auth provider "${p.issuer}": set either jwks_file (pinned keys) or jwks_uri, not both.`,
+        );
+      }
+    }
+    // Warn, don't block: weak algorithms stay accepted so identity providers
+    // that cannot migrate yet keep working, but operators are told loudly.
+    for (const warning of [
+      ...jwsAlgorithmWarnings(validated.auth.providers),
+      ...mlDsaRuntimeWarnings(validated.auth.providers),
+    ]) {
+      console.warn(warning);
+    }
   }
 
   // Resolve document roots
@@ -238,6 +276,7 @@ export function loadConfig(configPath: string): ResolvedConfig {
       providers: validated.auth.providers.map((p) => ({
         issuer: p.issuer,
         jwks_uri: p.jwks_uri,
+        ...(p.jwks_file ? { jwks: loadPinnedJwks(p.jwks_file, configDir, p.issuer) } : {}),
         audience: p.audience,
         algorithms: p.algorithms,
         subject_claim: p.subject_claim,

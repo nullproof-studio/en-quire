@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Nullproof Studio. MIT License — see LICENSE
+import type { JWK } from 'jose';
 import type { Position } from 'unist';
 
 /**
@@ -255,6 +256,12 @@ export interface ResolvedRbacConfig {
 export interface ResolvedOAuthProvider {
   issuer: string;
   jwks_uri?: string;
+  /**
+   * Pinned verification keys (from `jwks_file`). When present they are used
+   * instead of fetching the JWKS, so token trust does not depend on the TLS
+   * certificate of the provider's JWKS endpoint.
+   */
+  jwks?: { keys: JWK[] };
   audience: string;
   algorithms: string[];
   subject_claim: string;

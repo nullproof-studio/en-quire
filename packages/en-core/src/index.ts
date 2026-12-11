@@ -28,6 +28,7 @@ export * from './rbac/resolver.js';
 export * from './rbac/roles.js';
 export * from './rbac/auth-backend.js';
 export * from './rbac/oauth-external.js';
+export * from './rbac/jws-algorithms.js';
 export * from './rbac/types.js';
 
 // Git
