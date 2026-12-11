@@ -115,6 +115,34 @@ jobs:
           path: sbom/*.cdx.json
           retention-days: 14
 
+  cbom:
+    name: CBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # cdxgen reads the installed tree for the dependency graph; no native builds needed.
+      - run: npm ci --ignore-scripts
+      # cdxgen (pinned, run via npx, ~600 MB so not a devDependency) scans
+      # packages/*/src for cryptographic assets and validates the CBOM.
+      - run: npm run cbom
+      # Guard against silently losing detection (e.g. cdxgen skips the crypto
+      # collector entirely when a project type is forced).
+      - name: CBOM contains cryptographic assets
+        run: |
+          n=$(jq '[.. | objects | select(.type? == "cryptographic-asset")] | length' cbom/en-quire.cbom.json)
+          echo "cryptographic assets: $n"
+          jq -r '.. | objects | select(.type? == "cryptographic-asset") | "  - \(.name) (\(.cryptoProperties.oid // "no oid"))"' cbom/en-quire.cbom.json
+          [ "$n" -gt 0 ]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cbom
+          path: cbom/en-quire.cbom.json
+          retention-days: 14
+
   dependency-review:
     name: Dependency review
     if: github.event_name == 'pull_request'

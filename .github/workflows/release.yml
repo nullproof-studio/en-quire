@@ -20,6 +20,9 @@ name: Release
 #   gh attestation verify nullproof-studio-en-core-X.Y.Z.tgz \
 #     --repo nullproof-studio/en-quire --predicate-type https://cyclonedx.org/bom
 #
+# CBOM: cdxgen (pinned in the `cbom` npm script) scans packages/*/src for
+# cryptographic assets; the CycloneDX 1.6 CBOM is attached to the Release.
+#
 # One-time npm setup per package on npmjs.com:
 #   Package → Settings → Publishing access → Trusted Publisher → GitHub Actions
 #   Repository: nullproof-studio/en-quire   Workflow: release.yml
@@ -159,6 +162,12 @@ jobs:
       - name: Generate SBOMs
         run: npm run sbom -- --out-dir sbom
 
+      # Cryptography bill of materials from cdxgen's source analysis.
+      - name: Generate CBOM
+        run: |
+          npm run cbom -- --project-version "${{ steps.ver.outputs.version }}"
+          mv cbom/en-quire.cbom.json "cbom/en-quire-${{ steps.ver.outputs.version }}.cbom.json"
+
       - name: Fetch published tarballs
         run: |
           mkdir -p npm-tarballs
@@ -219,4 +228,5 @@ jobs:
             --title "${{ steps.ver.outputs.tag }}" \
             --generate-notes \
             --verify-tag \
-            sbom/*.cdx.json
+            sbom/*.cdx.json \
+            cbom/*.cbom.json

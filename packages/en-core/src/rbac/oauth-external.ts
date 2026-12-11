@@ -5,6 +5,13 @@ import { parseBearerToken } from './http-auth.js';
 import { resolveScopes, type IdentityFacts } from './roles.js';
 import type { AuthBackend, AuthOutcome, DiscoveryDocument } from './auth-backend.js';
 
+/**
+ * JWS algorithm accepted when a provider sets no `algorithms`. Kept as a
+ * string literal beside the jwtVerify call so CBOM tooling (cdxgen) records
+ * it as the signature algorithm en-quire verifies with.
+ */
+export const DEFAULT_JWS_ALGORITHM = 'RS256';
+
 /** Resolver from `jose` (or a test stub) that supplies the verification key. */
 export type JwksResolver = JWTVerifyGetKey;
 
