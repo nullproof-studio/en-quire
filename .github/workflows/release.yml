@@ -81,9 +81,10 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: npm
 
-      # Trusted publishing (OIDC) requires npm >= 11.5.1.
+      # Trusted publishing (OIDC) requires npm >= 11.5.1. Pinned to the 11.x line:
+      # the lockfile is npm-major-specific (see docs) and npm 12 is now `latest`.
       - name: Update npm
-        run: npm install -g npm@latest
+        run: npm install -g npm@^11.5.1
 
       - run: npm ci
 
