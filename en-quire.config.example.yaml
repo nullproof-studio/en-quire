@@ -238,12 +238,21 @@ auth:
   #     scopes: ["docs:read"]                        # advertised in the 401 challenge + scopes_supported.
   #                                                  # REQUIRED for Keycloak / Entra, which bind `aud` from the
   #                                                  # requested scope (Entra: "api://<client-id>/docs.read")
-  #     algorithms: [RS256]                          # default: [RS256]
+  #     algorithms: [RS256]                          # default: [RS256]. Accepted JWS algorithms:
+  #                                                  #   post-quantum: ML-DSA-44 / ML-DSA-65 / ML-DSA-87
+  #                                                  #   classical:    RS256-512, PS256-512, ES384, ES512
+  #                                                  # ES256, ES256K and EdDSA/Ed25519 still work but log a
+  #                                                  # startup + first-use warning (their curves are treated
+  #                                                  # as weak); migrate the IdP when you can.
   #     subject_claim: email                         # claim used as the caller id (default: sub)
   #     groups_claim: "https://docs.example.com/groups"  # optional; corp IdP group membership
   #     # roles_claim: roles                         # optional; IdP role claim
   #     # domain_claim: hd                           # optional; Google Workspace hosted-domain
   #     # jwks_uri: "https://your-tenant.auth0.com/.well-known/jwks.json"  # derived from issuer if omitted
+  #     # jwks_file: idp-keys.json                   # pin the IdP's public keys (JWKS JSON, path relative to
+  #                                                  # this file) instead of fetching them. Token trust then no
+  #                                                  # longer depends on the JWKS endpoint's TLS certificate.
+  #                                                  # Update the file when the IdP rotates keys. Not with jwks_uri.
 
 # ─────────────────────────────────────────────────────────────────────────
 # Role-based access policy (used by oauth-external; optional under bearer)

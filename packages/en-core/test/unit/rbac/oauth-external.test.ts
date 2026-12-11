@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Nullproof Studio. MIT License — see LICENSE
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { generateKeyPair, exportJWK, SignJWT, createLocalJWKSet, type JWK } from 'jose';
 import {
   OAuthExternalBackend,
@@ -271,5 +271,80 @@ describe('OAuthExternalBackend — Entra ID token shape', () => {
 
   it('advertises the fully qualified Entra scope', () => {
     expect(entraBackend().challenge()).toContain(`scope="api://${ENTRA_CLIENT_ID}/docs.read"`);
+  });
+});
+
+// ---- Algorithm agility: strong + post-quantum support, warn-not-block ------
+
+/** Generate a keypair for `alg`, returning the signer and its public JWK. */
+async function keyFor(alg: string, kid: string): Promise<{ key: CryptoKey; jwk: JWK }> {
+  const kp = await generateKeyPair(alg, { extractable: true });
+  return {
+    key: kp.privateKey as CryptoKey,
+    jwk: { ...(await exportJWK(kp.publicKey)), alg, use: 'sig', kid },
+  };
+}
+
+async function signWith(alg: string, kid: string, key: CryptoKey): Promise<string> {
+  return new SignJWT({ email: 'alice@example.com', groups: ['docs-editors'] })
+    .setProtectedHeader({ alg, kid })
+    .setIssuedAt()
+    .setIssuer(ISSUER)
+    .setAudience(AUDIENCE)
+    .setExpirationTime('2h')
+    .sign(key);
+}
+
+describe('OAuthExternalBackend — algorithm agility', () => {
+  it.each(['RS256', 'PS256', 'ES384', 'ES512', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'])(
+    'authenticates a %s-signed token when the provider allows it, without warning',
+    async (alg) => {
+      const { key, jwk } = await keyFor(alg, 'a1');
+      const warn = vi.fn();
+      const b = new OAuthExternalBackend(
+        { mode: 'oauth-external', resource: RESOURCE, providers: [provider({ algorithms: [alg] })] },
+        RBAC,
+        'en-quire',
+        { jwksFor: () => createLocalJWKSet({ keys: [jwk] }), warn },
+      );
+      const r = await b.authenticate(`Bearer ${await signWith(alg, 'a1', key)}`);
+      expect(r).toMatchObject({ ok: true, caller: { id: 'alice@example.com' } });
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still accepts a weak (ES256) token but warns once per provider and algorithm', async () => {
+    const { key, jwk } = await keyFor('ES256', 'w1');
+    const warn = vi.fn();
+    const b = new OAuthExternalBackend(
+      { mode: 'oauth-external', resource: RESOURCE, providers: [provider({ algorithms: ['ES256', 'RS256'] })] },
+      RBAC,
+      'en-quire',
+      { jwksFor: () => createLocalJWKSet({ keys: [jwk] }), warn },
+    );
+    const token = await signWith('ES256', 'w1', key);
+    expect((await b.authenticate(`Bearer ${token}`)).ok).toBe(true);
+    expect((await b.authenticate(`Bearer ${token}`)).ok).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [message, meta] = warn.mock.calls[0];
+    expect(message).toMatch(/weak/i);
+    expect(meta).toMatchObject({ issuer: ISSUER, alg: 'ES256' });
+    expect(meta.reason).toMatch(/P-256/);
+  });
+
+  it('uses pinned keys (provider.jwks) instead of fetching the JWKS', async () => {
+    const { key, jwk } = await keyFor('RS256', 'p1');
+    const b = new OAuthExternalBackend(
+      {
+        mode: 'oauth-external',
+        resource: RESOURCE,
+        // jwks_uri points nowhere: authentication must not depend on it.
+        providers: [provider({ jwks_uri: 'https://unreachable.invalid/jwks', jwks: { keys: [jwk] } })],
+      },
+      RBAC,
+      'en-quire',
+    );
+    const r = await b.authenticate(`Bearer ${await signWith('RS256', 'p1', key)}`);
+    expect(r).toMatchObject({ ok: true, caller: { id: 'alice@example.com' } });
   });
 });

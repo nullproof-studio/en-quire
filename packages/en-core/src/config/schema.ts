@@ -57,6 +57,9 @@ const RoleBindingSchema = z.object({
 const OAuthProviderSchema = z.object({
   issuer: z.string(),
   jwks_uri: z.string().optional(), // derived from issuer's discovery doc when omitted
+  // Pinned JWKS (path, relative to the config file). Mutually exclusive with
+  // jwks_uri; removes the dependency on the JWKS endpoint's TLS certificate.
+  jwks_file: z.string().optional(),
   audience: z.string(),
   algorithms: z.array(z.string()).default([DEFAULT_JWS_ALGORITHM]),
   subject_claim: z.string().default('sub'),
