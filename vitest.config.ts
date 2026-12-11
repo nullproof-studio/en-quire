@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     globals: true,
     testTimeout: 10000,
-    include: ['packages/*/test/**/*.test.ts'],
+    include: ['packages/*/test/**/*.test.ts', 'scripts/test/**/*.test.ts'],
     // Integration tests (real HTTP servers, real git remotes) live under
     // `test/integration/` in any package. They are opted into via
     // `npm run test:integration` rather than running on every `npm test`.
