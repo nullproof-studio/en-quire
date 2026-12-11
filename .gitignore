@@ -52,3 +52,5 @@ en-quire-spec.md
 .mcp.json
 
 spec-local/
+# Generated SBOMs (npm run sbom)
+/sbom/

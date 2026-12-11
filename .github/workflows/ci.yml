@@ -95,3 +95,34 @@ jobs:
       - run: npm pack -w @nullproof-studio/en-core --dry-run
       - run: npm pack -w @nullproof-studio/en-quire --dry-run
       - run: npm pack -w @nullproof-studio/en-scribe --dry-run
+
+  sbom:
+    name: SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Same generator the release uses: catches lockfile/workspace drift that
+      # would otherwise only surface mid-release. Output is schema-validated.
+      - run: npm run sbom -- --out-dir sbom
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: sbom/*.cdx.json
+          retention-days: 14
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Flags dependencies a PR introduces that carry known advisories
+      # (complements `npm audit`, which checks the whole tree).
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: moderate

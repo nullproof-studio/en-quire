@@ -14,6 +14,12 @@ name: Release
 # Actions run and attaches a provenance attestation. The container image is
 # pushed to GitHub Container Registry (ghcr.io) using the built-in token.
 #
+# SBOMs: each npm package gets a CycloneDX SBOM (scripts/generate-sbom.mjs),
+# attested against its published tarball and attached to the GitHub Release;
+# the image gets a BuildKit SPDX SBOM attestation. Verify with e.g.
+#   gh attestation verify nullproof-studio-en-core-X.Y.Z.tgz \
+#     --repo nullproof-studio/en-quire --predicate-type https://cyclonedx.org/bom
+#
 # One-time npm setup per package on npmjs.com:
 #   Package → Settings → Publishing access → Trusted Publisher → GitHub Actions
 #   Repository: nullproof-studio/en-quire   Workflow: release.yml
@@ -44,6 +50,8 @@ permissions:
   contents: write   # commit the bump, push the tag, create the GitHub Release
   id-token: write   # OIDC token for npm trusted publishing + provenance
   packages: write   # push the image to ghcr.io
+  attestations: write        # SBOM attestations (actions/attest)
+  artifact-metadata: write   # artifact storage records for those attestations
 
 concurrency:
   group: release
@@ -81,9 +89,10 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: npm
 
-      # Trusted publishing (OIDC) requires npm >= 11.5.1.
+      # Trusted publishing (OIDC) requires npm >= 11.5.1. Pinned to the 11.x line:
+      # the lockfile is npm-major-specific (see docs) and npm 12 is now `latest`.
       - name: Update npm
-        run: npm install -g npm@latest
+        run: npm install -g npm@^11.5.1
 
       - run: npm ci
 
@@ -144,6 +153,39 @@ jobs:
             fi
           done
 
+      # One CycloneDX SBOM per package (production deps from the lockfile),
+      # attested against the exact tarball npm serves and attached to the
+      # GitHub Release below.
+      - name: Generate SBOMs
+        run: npm run sbom -- --out-dir sbom
+
+      - name: Fetch published tarballs
+        run: |
+          mkdir -p npm-tarballs
+          for pkg in en-core en-quire en-scribe; do
+            name=$(node -p "require('./packages/$pkg/package.json').name")
+            npm pack "$name@${{ steps.ver.outputs.version }}" --pack-destination npm-tarballs
+          done
+          ls -l npm-tarballs
+
+      - name: Attest SBOM (en-core)
+        uses: actions/attest@v4
+        with:
+          subject-path: npm-tarballs/nullproof-studio-en-core-${{ steps.ver.outputs.version }}.tgz
+          sbom-path: sbom/en-core-${{ steps.ver.outputs.version }}.cdx.json
+
+      - name: Attest SBOM (en-quire)
+        uses: actions/attest@v4
+        with:
+          subject-path: npm-tarballs/nullproof-studio-en-quire-${{ steps.ver.outputs.version }}.tgz
+          sbom-path: sbom/en-quire-${{ steps.ver.outputs.version }}.cdx.json
+
+      - name: Attest SBOM (en-scribe)
+        uses: actions/attest@v4
+        with:
+          subject-path: npm-tarballs/nullproof-studio-en-scribe-${{ steps.ver.outputs.version }}.tgz
+          sbom-path: sbom/en-scribe-${{ steps.ver.outputs.version }}.cdx.json
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -163,6 +205,9 @@ jobs:
             ghcr.io/${{ github.repository }}:${{ steps.ver.outputs.version }}
             ghcr.io/${{ github.repository }}:latest
           provenance: true
+          # BuildKit scans the final image (OS packages + node_modules) and
+          # attaches an SPDX SBOM attestation alongside the provenance.
+          sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -173,4 +218,5 @@ jobs:
           gh release create "${{ steps.ver.outputs.tag }}" \
             --title "${{ steps.ver.outputs.tag }}" \
             --generate-notes \
-            --verify-tag
+            --verify-tag \
+            sbom/*.cdx.json
