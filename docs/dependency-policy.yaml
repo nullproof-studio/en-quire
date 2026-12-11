@@ -1,0 +1,127 @@
+# Dependency policy — hand-maintained input to `npm run deps:register`.
+#
+# The generated tables in docs/dependencies.md are evaluated against this file.
+# Every direct dependency of the root or a workspace package should have an
+# entry under `packages`; an unlisted dependency is reported as a warning.
+#
+# Policy model:
+#   - Where upstream publishes a roadmap / support schedule (runtimes), we
+#     follow it and are warned `warn_eol_days` before a tracked cycle's EOL.
+#   - Where upstream does not, we stay within `max_majors_behind` breaking
+#     release lines of the latest version (default 1, i.e. "n-1"). Below
+#     1.0.0 each minor counts as a breaking line.
+#   - Override `max_majors_behind` per package (0 = must be on latest major).
+
+defaults:
+  max_majors_behind: 1
+  warn_eol_days: 90
+
+runtimes:
+  nodejs:
+    name: Node.js
+    eol_product: nodejs          # https://endoflife.date/nodejs
+    show_current_lts: true       # adds the Active LTS cycle as an upgrade-target row
+    track:
+      - from_file: .nvmrc
+        usage: CI / Docker / dev (.nvmrc)
+      - from_engines: node
+        usage: Minimum supported (engines)
+
+packages:
+  # ---- protocol / core runtime ----
+  "@modelcontextprotocol/sdk":
+    role: MCP server + transports
+    roadmap: Versioned against dated MCP specification revisions; track spec changes.
+    roadmap_url: https://modelcontextprotocol.io/specification
+    max_majors_behind: 0
+  better-sqlite3:
+    role: Search index / proposal store (native addon)
+    roadmap: Native addon built per Node ABI; upgrade in step with the Node.js cycle.
+  zod:
+    role: Tool input schemas / config validation
+    roadmap: No published support policy.
+  yaml:
+    role: Config + front-matter parsing
+    roadmap: No published support policy.
+  simple-git:
+    role: Git-backed history / proposals
+    roadmap: No published support policy.
+  undici:
+    role: HTTP client for citation fetches
+    roadmap: Node.js core HTTP client; majors broadly align with Node.js releases.
+    roadmap_url: https://github.com/nodejs/undici
+  jose:
+    role: JWT verification (auth)
+    roadmap: No published support policy; security-sensitive, prefer latest.
+    max_majors_behind: 0
+  diff:
+    role: Proposal diffs
+    roadmap: No published support policy.
+  picomatch:
+    role: Glob matching (RBAC scopes, ignore lists)
+    roadmap: No published support policy.
+  winston:
+    role: Logging
+    roadmap: No published support policy.
+
+  # ---- HTML / markdown parsing ----
+  htmlparser2:
+    role: HTML parsing for citation text extraction
+    roadmap: No published support policy.
+  domutils:
+    role: DOM traversal for citation text extraction
+    roadmap: No published support policy; keep major aligned with htmlparser2.
+  unified:
+    role: Markdown processing pipeline
+    roadmap: unified collective; majors move together across remark-* plugins.
+  remark-parse:
+    role: Markdown parser
+    roadmap: Upgrade together with unified.
+  remark-gfm:
+    role: GitHub-flavoured markdown
+    roadmap: Upgrade together with unified.
+  remark-frontmatter:
+    role: Front-matter support
+    roadmap: Upgrade together with unified.
+
+  # ---- build / test tooling ----
+  typescript:
+    role: Compiler
+    roadmap: No LTS; only the latest release receives fixes.
+    max_majors_behind: 0
+  vitest:
+    role: Test runner
+    roadmap: No published support policy.
+  tsx:
+    role: Dev-time TS execution
+    roadmap: No published support policy.
+  "@types/node":
+    role: Node.js type definitions
+    roadmap: Major mirrors the Node.js release line it describes.
+  "@types/better-sqlite3":
+    role: Type definitions
+    roadmap: Follows better-sqlite3.
+  "@types/picomatch":
+    role: Type definitions
+    roadmap: Follows picomatch.
+  "@types/unist":
+    role: Type definitions
+    roadmap: Follows unified.
+
+  # ---- supply-chain tooling (SBOM / CBOM generation, dev only) ----
+  "@cyclonedx/cyclonedx-npm":
+    role: SBOM generator (npm run sbom)
+    roadmap: CycloneDX project tool; spec versions supported per release — keep current to emit the spec version we target.
+    roadmap_url: https://github.com/CycloneDX/cyclonedx-node-npm
+  "@cyclonedx/cyclonedx-library":
+    role: CycloneDX schema validation for SBOM/CBOM output
+    roadmap: Keep major aligned with the version @cyclonedx/cyclonedx-npm depends on.
+  ajv:
+    role: JSON-schema validator backing CycloneDX validation
+    roadmap: Optional peer of @cyclonedx/cyclonedx-library; follow its supported range.
+  ajv-formats:
+    role: Format support for ajv (CycloneDX validation)
+    roadmap: Follows ajv.
+  ajv-formats-draft2019:
+    role: Draft-2019 format support for ajv (CycloneDX validation)
+    roadmap: Follows ajv.

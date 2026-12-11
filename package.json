@@ -23,7 +23,8 @@
     "bump": "node scripts/bump-version.mjs",
     "lint": "tsc --noEmit -p packages/en-core && tsc --noEmit -p packages/en-quire && tsc --noEmit -p packages/en-scribe",
     "sbom": "node scripts/generate-sbom.mjs",
-    "clean": "npm run clean -w @nullproof-studio/en-core --if-present && npm run clean -w @nullproof-studio/en-quire --if-present && npm run clean -w @nullproof-studio/en-scribe --if-present"
+    "clean": "npm run clean -w @nullproof-studio/en-core --if-present && npm run clean -w @nullproof-studio/en-quire --if-present && npm run clean -w @nullproof-studio/en-scribe --if-present",
+    "deps:register": "node scripts/dependency-register.mjs"
   },
   "devDependencies": {
     "@cyclonedx/cyclonedx-library": "^10.5.1",
@@ -33,7 +34,8 @@
     "ajv-formats": "^3.0.1",
     "ajv-formats-draft2019": "^1.6.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   },
   "overrides": {
     "hono": "^4.13.5"
