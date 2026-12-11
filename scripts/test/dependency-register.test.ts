@@ -209,6 +209,37 @@ describe('renderRegister', () => {
     });
     expect(md).toContain('a \\| b');
   });
+
+  it('escapes backslashes too, so an existing "\\|" cannot break out of a cell', () => {
+    const md = renderRegister({
+      asAt: '2026-12-11',
+      runtimes: [],
+      packages: [
+        {
+          name: 'x', ranges: ['^1.0.0'], usedBy: ['en-core'], dev: true, locked: '1.0.0',
+          latest: '1.0.0', lag: 0, role: 'a\\|b', roadmap: '', policyLabel: 'n-1',
+          status: 'ok', reasons: [],
+        },
+      ],
+    });
+    // Input `a\|b` must render as `a\\\|b`: escaped backslash, then escaped pipe.
+    expect(md).toContain('| a\\\\\\|b |');
+  });
+
+  it('escapes pipes in version ranges (e.g. "^1 || ^2")', () => {
+    const md = renderRegister({
+      asAt: '2026-12-11',
+      runtimes: [],
+      packages: [
+        {
+          name: 'x', ranges: ['^1.0.0 || ^2.0.0'], usedBy: ['en-core'], dev: true, locked: '2.0.0',
+          latest: '2.0.0', lag: 0, role: 'r', roadmap: '', policyLabel: 'n-1',
+          status: 'ok', reasons: [],
+        },
+      ],
+    });
+    expect(md).toContain('| `^1.0.0 \\|\\| ^2.0.0` |');
+  });
 });
 
 describe('replaceBetweenMarkers', () => {

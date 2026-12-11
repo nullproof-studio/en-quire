@@ -128,7 +128,10 @@ export function evaluateRuntimeCycle(cycle, opts) {
   return { status, reasons };
 }
 
-const cell = (v) => String(v ?? '—').replace(/\|/g, '\\|').replace(/\n/g, ' ') || '—';
+// Escape backslashes before pipes, so an input `\|` cannot turn into an
+// escaped backslash followed by a live column separator.
+const escapeCell = (v) => String(v).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const cell = (v) => escapeCell(v ?? '—') || '—';
 const dateCell = (v) => (typeof v === 'string' ? v : v === true ? 'yes' : '—');
 
 export function renderRegister({ asAt, runtimes, packages }) {
@@ -159,7 +162,7 @@ export function renderRegister({ asAt, runtimes, packages }) {
     const notes = [p.roadmap, ...p.reasons.map((r) => `**${r}**`)].filter(Boolean).join(' ');
     const usedBy = p.usedBy.join(', ') + (p.dev ? ' (dev)' : '');
     lines.push(
-      `| ${cell(p.name)} | ${cell(p.role)} | \`${p.ranges.join(' / ')}\` | ${cell(p.locked)} `
+      `| ${cell(p.name)} | ${cell(p.role)} | \`${escapeCell(p.ranges.join(' / '))}\` | ${cell(p.locked)} `
         + `| ${cell(p.latest)} | ${cell(p.lag)} | ${p.policyLabel} | ${STATUS_LABEL[p.status]} `
         + `| ${cell(usedBy)} | ${cell(notes)} |`,
     );
