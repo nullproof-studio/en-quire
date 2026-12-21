@@ -28,25 +28,25 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "better-sqlite3": "^13.2.0",
     "diff": "^9.0.0",
     "domutils": "^4.1.2",
     "htmlparser2": "^12.0.0",
-    "jose": "^6.2.18",
+    "jose": "^6.3.1",
     "picomatch": "^4.0.7",
-    "simple-git": "^4.1.0",
-    "undici": "^8.13.1",
+    "simple-git": "^4.3.0",
+    "undici": "^8.14.1",
     "winston": "^3.19.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/picomatch": "^4.0.3",
     "@types/unist": "^3.0.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "optionalDependencies": {
     "sqlite-vec": "^0.1.9"
