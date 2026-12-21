@@ -30,11 +30,11 @@
   "devDependencies": {
     "@cyclonedx/cyclonedx-library": "^10.5.1",
     "@cyclonedx/cyclonedx-npm": "^7.0.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "ajv-formats-draft2019": "^1.6.1",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   },
